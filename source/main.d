@@ -21,6 +21,7 @@ int currentSlideIndex = 0;
 int currentElementIndex = -1;
 bool isDragging = false;
 Vector2 offset;
+const int sidebarWidth = 250;
 
 bool recContains(Vector2 recPos, int recWidth, int recHeight, Vector2 pos) {
   return pos.x >= recPos.x && pos.x <= recPos.x + recWidth && pos.y >= recPos.y
@@ -31,13 +32,20 @@ Vector2 vec2sub(Vector2 vec1, Vector2 vec2) {
   return Vector2(vec1.x - vec2.x, vec1.y - vec2.y);
 }
 
+bool Button(Rectangle bounds, string text) {
+  Vector2 mousePos = GetMousePosition();
+  bool hovered = CheckCollisionPointRec(mousePos, bounds);
+  DrawRectangleRec(bounds, hovered ? DARKGRAY : LIGHTGRAY);
+  DrawText(text.ptr, cast(int)(bounds.x + 10), cast(int)(bounds.y + 10), 20, BLACK);
+  return hovered && IsMouseButtonPressed(MOUSE_LEFT_BUTTON);
+}
+
 void main() {
   const int screenWidth = 800;
   const int screenHeight = 600;
   InitWindow(screenWidth, screenHeight, "Slideshow Maker");
   SetTargetFPS(60);
 
-  // Append first slide
   slides ~= Slide();
   slides[0].elements ~= TextElement("Click to edit".dup, 32,
       Vector2(screenWidth / 2 - 100, screenHeight / 2), false);
@@ -47,7 +55,7 @@ void main() {
 
     int key = GetCharPressed();
     while (key > 0) {
-      if (key >= 32 && key <= 126) { // Printable characters
+      if (key >= 32 && key <= 126) {
         slide.elements[currentElementIndex].text ~= cast(char) key;
       }
       key = GetCharPressed();
@@ -58,7 +66,6 @@ void main() {
       slide.elements[currentElementIndex].text.popBack();
     }
 
-    // Handle mouse interaction
     Vector2 mousePos = GetMousePosition();
     if (IsMouseButtonPressed(MOUSE_LEFT_BUTTON)) {
       isDragging = false;
@@ -83,20 +90,17 @@ void main() {
       isDragging = false;
     }
 
-    // Add a new text element
     if (IsKeyPressed(KEY_ENTER)) {
       slide.elements ~= TextElement("New Text".dup, 32, Vector2(screenWidth / 2,
           screenHeight / 2), false);
       currentElementIndex = cast(int) slide.elements.length - 1;
     }
 
-    // Move between text elements
     if (IsKeyPressed(KEY_TAB) && slide.elements.length > 0) {
       currentElementIndex = cast(int)((currentElementIndex + 1) % slide.elements
           .length);
     }
 
-    // Adjust font size
     if (currentElementIndex != -1) {
       if (IsKeyPressed(KEY_EQUAL))
         slide.elements[currentElementIndex].fontSize += 2;
@@ -104,13 +108,39 @@ void main() {
         slide.elements[currentElementIndex].fontSize -= 2;
     }
 
-    // Save slide
     if (IsKeyPressed(KEY_S)) {
       saveSlideImage();
     }
 
     BeginDrawing();
     ClearBackground(RAYWHITE);
+
+    DrawRectangle(screenWidth - sidebarWidth, 0, sidebarWidth, screenHeight, LIGHTGRAY);
+    DrawText("Editing Options", screenWidth - sidebarWidth + 10, 10, 20, BLACK);
+
+    if (Button(Rectangle(screenWidth - sidebarWidth + 10, 40, 200, 30), "New Text")) {
+      slide.elements ~= TextElement("New Text".dup, 32, Vector2(screenWidth / 2,
+          screenHeight / 2), false);
+      currentElementIndex = cast(int) slide.elements.length - 1;
+    }
+
+    if (Button(Rectangle(screenWidth - sidebarWidth + 10, 80, 200, 30), "Switch Text")) {
+      if (slide.elements.length > 0)
+        currentElementIndex = cast(int)((currentElementIndex + 1) % slide
+            .elements.length);
+    }
+    if (Button(Rectangle(screenWidth - sidebarWidth + 10, 120, 200, 30), "Increase Font")) {
+      if (currentElementIndex != -1)
+        slide.elements[currentElementIndex].fontSize += 2;
+    }
+    if (Button(Rectangle(screenWidth - sidebarWidth + 10, 160, 200, 30), "Decrease Font")) {
+      if (currentElementIndex != -1 && slide.elements[currentElementIndex]
+          .fontSize > 10)
+        slide.elements[currentElementIndex].fontSize -= 2;
+    }
+    if (Button(Rectangle(screenWidth - sidebarWidth + 10, 200, 200, 30), "Save Slide")) {
+      saveSlideImage();
+    }
 
     foreach (TextElement el; slide.elements) {
       Color color = (currentElementIndex != -1 && slide
@@ -119,18 +149,12 @@ void main() {
           .fontSize, color);
     }
 
-    // UI Instructions
-    DrawText("[Type] Edit Text | [Enter] New Text", 10, screenHeight - 80, 20, GRAY);
-    DrawText("[Mouse] Drag Text | [Tab] Switch Text", 10, screenHeight - 60, 20, GRAY);
-    DrawText("[+/-] Font Size | [S] Save Slide", 10, screenHeight - 40, 20, GRAY);
-
     EndDrawing();
   }
 
   CloseWindow();
 }
 
-// Save slide as image
 void saveSlideImage() {
   string filename = "slide_" ~ to!string(currentSlideIndex) ~ ".png";
   TakeScreenshot(toStringz(filename));
