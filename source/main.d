@@ -8,6 +8,7 @@ import std.string;
 abstract class Element {
   Vector2 pos;
   bool selected = false;
+  bool draggable = false;
 
   this(Vector2 pos, bool selected) {
     this.pos = pos;
@@ -16,6 +17,8 @@ abstract class Element {
 
   void draw() const;
   Vector2 size() const;
+  void onClick() const;
+  void onHover() const;
 }
 
 class TextElement : Element {
@@ -26,6 +29,7 @@ class TextElement : Element {
     super(pos, selected);
     this.text = text;
     this.fontSize = fontSize;
+    this.draggable = true;
   }
 
   override void draw() const {
@@ -36,6 +40,34 @@ class TextElement : Element {
 
   override Vector2 size() const {
     return Vector2(MeasureText(this.text.ptr, this.fontSize), this.fontSize);
+  }
+
+  override void onClick() const {
+  }
+
+  override void onHover() const {
+  }
+}
+
+class ButtonElement : TextElement {
+  Color colorFg = BLACK;
+  Color colorBg = LIGHTGRAY;
+  Color colorBgOnHover = DARKGRAY;
+  void function() actionOnClick;
+
+  this(Vector2 pos, char[] text, int fontSize, void function() actionOnClick) {
+    super(pos, false, text, fontSize);
+    this.actionOnClick = actionOnClick;
+  }
+
+  override void onClick() const {
+    this.actionOnClick();
+  }
+
+  override void onHover() const {
+    DrawRectangleV(this.pos, this.size, this.colorBgOnHover);
+    DrawText(text.ptr, cast(int)(this.pos.x + 10), cast(int)(this.pos.y + 10), 20,
+        colorFg);
   }
 }
 
@@ -97,6 +129,44 @@ void main() {
   slides[0].elements ~= new TextElement(Vector2(screenWidth / 2 - 100,
       screenHeight / 2), false, "Click to edit".dup, 32);
 
+  Element[] sidebarElements;
+
+  void newTextElement() {
+    Slide* slide = &slides[currentSlideIndex];
+    slide.elements ~= new TextElement(Vector2(screenWidth / 2, screenHeight / 2),
+        false, "New Text".dup, 32);
+    slide.updateSelection(cast(int) slide.elements.length - 1);
+  }
+
+  void toggleSelection() {
+    Slide* slide = &slides[currentSlideIndex];
+    if (slide.elements.length > 0) {
+      slide.updateSelection(cast(int)((slide.selectedElementIndex + 1) % slide
+          .elements.length));
+    }
+  }
+
+  void increaseFontSize() {
+    Slide* slide = &slides[currentSlideIndex];
+    if (slide.isSelected()) {
+      if (auto te = cast(TextElement*) slide.getSelectedElement()) {
+        te.fontSize += 2;
+      }
+    }
+  }
+
+  void decreaseFontSize() {
+    Slide* slide = &slides[currentSlideIndex];
+    if (slide.isSelected()) {
+      if (auto te = cast(TextElement*) slide.getSelectedElement()) {
+        te.fontSize -= 2;
+      }
+    }
+  }
+
+  // sidebarElements ~= new ButtonElement(Vector2(screenDimen.x - sidebarWidth + 10,
+  //     40), Vector2(200, 30), "New Text", &newTextElement);
+
   while (!WindowShouldClose()) {
     Slide* slide = &slides[currentSlideIndex];
 
@@ -104,6 +174,7 @@ void main() {
     Vector2 sidebarDimen = Vector2(screenDimen.x * sidebarWidthFactor, screenDimen
         .y);
 
+    // Selected text element text updation
     int key = GetCharPressed();
     while (key > 0) {
       if (auto te = cast(TextElement*) slide.getSelectedElement()) {
@@ -111,7 +182,6 @@ void main() {
       }
       key = GetCharPressed();
     }
-
     if (IsKeyPressed(KEY_BACKSPACE) && slide.isSelected()) {
       if (auto te = cast(TextElement*) slide.getSelectedElement()) {
         if (te.text.length > 0) {
@@ -120,11 +190,12 @@ void main() {
       }
     }
 
+    // Drag elements inside canvas
     Vector2 mousePos = GetMousePosition();
     if (IsMouseButtonPressed(MOUSE_LEFT_BUTTON)) {
       isDragging = false;
       foreach (ulong i, ref Element el; slide.elements) {
-        if (recContains(el.pos, el.size, mousePos)) {
+        if (recContains(el.pos, el.size, mousePos) && el.draggable) {
           slide.updateSelection(cast(int) i);
           isDragging = true;
           offset = vec2sub(mousePos, el.pos);
@@ -132,38 +203,37 @@ void main() {
         }
       }
     }
-
     if (IsMouseButtonDown(MOUSE_LEFT_BUTTON) && isDragging) {
       slide.getSelectedElement().pos = vec2sub(mousePos, offset);
     }
-
     if (IsMouseButtonReleased(MOUSE_LEFT_BUTTON)) {
       isDragging = false;
     }
 
+    // onHover and onClick
+    foreach (ulong i, ref Element el; slide.elements) {
+      if (recContains(el.pos, el.size, mousePos)) {
+        bool hover = !IsMouseButtonPressed(MOUSE_LEFT_BUTTON);
+        if (hover) {
+          el.onHover();
+        } else {
+          el.onClick();
+        }
+      }
+    }
+
     if (IsKeyPressed(KEY_ENTER)) {
-      slide.elements ~= new TextElement(Vector2(screenWidth / 2, screenHeight / 2),
-          false, "New Text".dup, 32);
-      slide.updateSelection(cast(int) slide.elements.length - 1);
+      newTextElement();
     }
-
-    if (IsKeyPressed(KEY_TAB) && slide.elements.length > 0) {
-      slide.updateSelection(cast(int)((slide.selectedElementIndex + 1) % slide
-          .elements.length));
+    if (IsKeyPressed(KEY_TAB)) {
+      toggleSelection();
     }
-
-    if (IsKeyPressed(KEY_EQUAL) && slide.isSelected()) {
-      if (auto te = cast(TextElement*) slide.getSelectedElement()) {
-        te.fontSize += 2;
-      }
+    if (IsKeyPressed(KEY_EQUAL)) {
+      increaseFontSize();
     }
-
-    if (IsKeyPressed(KEY_MINUS) && slide.isSelected()) {
-      if (auto te = cast(TextElement*) slide.getSelectedElement()) {
-        te.fontSize -= 2;
-      }
+    if (IsKeyPressed(KEY_MINUS)) {
+      decreaseFontSize();
     }
-
     if (IsKeyPressed(KEY_S)) {
       saveSlideImage();
     }
@@ -176,37 +246,24 @@ void main() {
     DrawText("Editing Options", cast(int) screenDimen.x - sidebarWidth + 10, 10, 20,
         BLACK);
 
-    if (Button(Rectangle(cast(int) screenDimen.x - sidebarWidth + 10, 40, 200, 30),
-        "New Text")) {
-      slide.elements ~= new TextElement(Vector2(screenWidth / 2, screenHeight / 2),
-          false, "New Text".dup, 32);
-      slide.updateSelection(cast(int) slide.elements.length - 1);
+    if (Button(Rectangle(cast(int) screenDimen.x - sidebarWidth + 10, 40, 200,
+        30), "New Text Element")) {
+      newTextElement();
     }
 
     if (Button(Rectangle(cast(int) screenDimen.x - sidebarWidth + 10, 80, 200, 30),
         "Switch Text")) {
-      if (slide.elements.length > 0) {
-        slide.updateSelection(cast(int)((slide.selectedElementIndex + 1) % slide
-            .elements.length));
-      }
+      toggleSelection();
     }
 
-    if (Button(Rectangle(cast(int) screenDimen.x - sidebarWidth + 10, 120, 200, 30),
-        "Increase Font")) {
-      if (slide.isSelected()) {
-        if (auto te = cast(TextElement*) slide.getSelectedElement()) {
-          te.fontSize += 2;
-        }
-      }
+    if (Button(Rectangle(cast(int) screenDimen.x - sidebarWidth + 10, 120, 200,
+        30), "Increase Font Size")) {
+      increaseFontSize();
     }
 
-    if (Button(Rectangle(cast(int) screenDimen.x - sidebarWidth + 10, 160, 200, 30),
-        "Decrease Font")) {
-      if (slide.isSelected()) {
-        if (auto te = cast(TextElement*) slide.getSelectedElement()) {
-          te.fontSize -= 2;
-        }
-      }
+    if (Button(Rectangle(cast(int) screenDimen.x - sidebarWidth + 10, 160, 200,
+        30), "Decrease Font Size")) {
+      decreaseFontSize();
     }
 
     if (Button(Rectangle(cast(int) screenDimen.x - sidebarWidth + 10, 200, 200, 30),
