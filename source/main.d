@@ -21,7 +21,7 @@ int currentSlideIndex = 0;
 int currentElementIndex = -1;
 bool isDragging = false;
 Vector2 offset;
-const int sidebarWidth = 250;
+const float sidebarWidthFactor = 0.2;
 
 bool recContains(Vector2 recPos, int recWidth, int recHeight, Vector2 pos) {
   return pos.x >= recPos.x && pos.x <= recPos.x + recWidth && pos.y >= recPos.y
@@ -41,8 +41,10 @@ bool Button(Rectangle bounds, string text) {
 }
 
 void main() {
-  const int screenWidth = 800;
-  const int screenHeight = 600;
+  // default settings
+  const int screenWidth = 1200;
+  const int screenHeight = 800;
+  SetConfigFlags(FLAG_WINDOW_RESIZABLE);
   InitWindow(screenWidth, screenHeight, "Slideshow Maker");
   SetTargetFPS(60);
 
@@ -52,6 +54,10 @@ void main() {
 
   while (!WindowShouldClose()) {
     Slide* slide = &slides[currentSlideIndex];
+
+    Vector2 screenDimen = Vector2(GetScreenWidth(), GetScreenHeight());
+    Vector2 sidebarDimen = Vector2(screenDimen.x * sidebarWidthFactor, screenDimen
+        .y);
 
     int key = GetCharPressed();
     while (key > 0) {
@@ -115,30 +121,37 @@ void main() {
     BeginDrawing();
     ClearBackground(RAYWHITE);
 
-    DrawRectangle(screenWidth - sidebarWidth, 0, sidebarWidth, screenHeight, LIGHTGRAY);
-    DrawText("Editing Options", screenWidth - sidebarWidth + 10, 10, 20, BLACK);
+    DrawRectangleV(Vector2(screenDimen.x - sidebarDimen.x, 0), sidebarDimen, LIGHTGRAY);
+    int sidebarWidth = cast(int) sidebarDimen.x;
+    DrawText("Editing Options", cast(int) screenDimen.x - sidebarWidth + 10, 10, 20,
+        BLACK);
 
-    if (Button(Rectangle(screenWidth - sidebarWidth + 10, 40, 200, 30), "New Text")) {
-      slide.elements ~= TextElement("New Text".dup, 32, Vector2(screenWidth / 2,
-          screenHeight / 2), false);
+    if (Button(Rectangle(cast(int) screenDimen.x - sidebarWidth + 10, 40, 200, 30),
+        "New Text")) {
+      slide.elements ~= TextElement("New Text".dup, 32,
+          Vector2(cast(int) screenDimen.x / 2, screenHeight / 2), false);
       currentElementIndex = cast(int) slide.elements.length - 1;
     }
 
-    if (Button(Rectangle(screenWidth - sidebarWidth + 10, 80, 200, 30), "Switch Text")) {
+    if (Button(Rectangle(cast(int) screenDimen.x - sidebarWidth + 10, 80, 200, 30),
+        "Switch Text")) {
       if (slide.elements.length > 0)
         currentElementIndex = cast(int)((currentElementIndex + 1) % slide
             .elements.length);
     }
-    if (Button(Rectangle(screenWidth - sidebarWidth + 10, 120, 200, 30), "Increase Font")) {
+    if (Button(Rectangle(cast(int) screenDimen.x - sidebarWidth + 10, 120, 200, 30),
+        "Increase Font")) {
       if (currentElementIndex != -1)
         slide.elements[currentElementIndex].fontSize += 2;
     }
-    if (Button(Rectangle(screenWidth - sidebarWidth + 10, 160, 200, 30), "Decrease Font")) {
+    if (Button(Rectangle(cast(int) screenDimen.x - sidebarWidth + 10, 160, 200, 30),
+        "Decrease Font")) {
       if (currentElementIndex != -1 && slide.elements[currentElementIndex]
           .fontSize > 10)
         slide.elements[currentElementIndex].fontSize -= 2;
     }
-    if (Button(Rectangle(screenWidth - sidebarWidth + 10, 200, 200, 30), "Save Slide")) {
+    if (Button(Rectangle(cast(int) screenDimen.x - sidebarWidth + 10, 200, 200, 30),
+        "Save Slide")) {
       saveSlideImage();
     }
 
