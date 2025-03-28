@@ -5,27 +5,75 @@ import std.array;
 import std.conv;
 import std.string;
 
-struct TextElement {
+abstract class Element {
+  Vector2 pos;
+  bool selected = false;
+
+  this(Vector2 pos, bool selected) {
+    this.pos = pos;
+    this.selected = selected;
+  }
+
+  void draw() const;
+  Vector2 size() const;
+}
+
+class TextElement : Element {
   char[] text;
   int fontSize;
-  Vector2 pos;
-  bool selected;
+
+  this(Vector2 pos, bool selected, char[] text, int fontSize) {
+    super(pos, selected);
+    this.text = text;
+    this.fontSize = fontSize;
+  }
+
+  override void draw() const {
+    Color color = (this.selected) ? BLUE : BLACK;
+    DrawText((this.text ~ '\0').ptr, cast(int) this.pos.x,
+        cast(int) this.pos.y, this.fontSize, color);
+  }
+
+  override Vector2 size() const {
+    return Vector2(MeasureText(this.text.ptr, this.fontSize), this.fontSize);
+  }
 }
 
 struct Slide {
-  TextElement[] elements;
+  Element[] elements;
+  int selectedElementIndex = -1;
+
+  void updateSelection(int newElementIndex) {
+    if (this.isSelected()) {
+      this.elements[this.selectedElementIndex].selected = false;
+    }
+    this.elements[newElementIndex].selected = true;
+    this.selectedElementIndex = newElementIndex;
+  }
+
+  Element* getSelectedElement() {
+    return &this.elements[this.selectedElementIndex];
+  }
+
+  bool isSelected() const {
+    return this.selectedElementIndex != -1;
+  }
 }
 
 Slide[] slides;
 int currentSlideIndex = 0;
-int currentElementIndex = -1;
 bool isDragging = false;
 Vector2 offset;
 const float sidebarWidthFactor = 0.2;
 
-bool recContains(Vector2 recPos, int recWidth, int recHeight, Vector2 pos) {
-  return pos.x >= recPos.x && pos.x <= recPos.x + recWidth && pos.y >= recPos.y
-    && pos.y <= recPos.y + recHeight;
+// Defaults
+const int screenWidth = 1200;
+const int screenHeight = 800;
+const int minFontSize = 10;
+
+bool recContains(Vector2 recPos, Vector2 recSize, Vector2 pos) {
+  return pos.x >= recPos.x && pos.x <= recPos.x + recSize.x && pos.y >= recPos.y
+    && pos.y <= recPos.y + recSize.y;
 }
 
 Vector2 vec2sub(Vector2 vec1, Vector2 vec2) {
@@ -41,16 +89,13 @@ bool Button(Rectangle bounds, string text) {
 }
 
 void main() {
-  // default settings
-  const int screenWidth = 1200;
-  const int screenHeight = 800;
   SetConfigFlags(FLAG_WINDOW_RESIZABLE);
   InitWindow(screenWidth, screenHeight, "Slideshow Maker");
   SetTargetFPS(60);
 
   slides ~= Slide();
-  slides[0].elements ~= TextElement("Click to edit".dup, 32,
-      Vector2(screenWidth / 2 - 100, screenHeight / 2), false);
+  slides[0].elements ~= new TextElement(Vector2(screenWidth / 2 - 100,
+      screenHeight / 2), false, "Click to edit".dup, 32);
 
   while (!WindowShouldClose()) {
     Slide* slide = &slides[currentSlideIndex];
@@ -61,26 +106,26 @@ void main() {
 
     int key = GetCharPressed();
     while (key > 0) {
-      if (key >= 32 && key <= 126) {
-        slide.elements[currentElementIndex].text ~= cast(char) key;
+      if (auto te = cast(TextElement*) slide.getSelectedElement()) {
+        te.text ~= cast(char) key;
       }
       key = GetCharPressed();
     }
 
-    if (IsKeyPressed(KEY_BACKSPACE) && slide.elements[currentElementIndex].text
-        .length > 0) {
-      slide.elements[currentElementIndex].text.popBack();
+    if (IsKeyPressed(KEY_BACKSPACE) && slide.isSelected()) {
+      if (auto te = cast(TextElement*) slide.getSelectedElement()) {
+        if (te.text.length > 0) {
+          te.text.popBack();
+        }
+      }
     }
 
     Vector2 mousePos = GetMousePosition();
     if (IsMouseButtonPressed(MOUSE_LEFT_BUTTON)) {
       isDragging = false;
-      foreach (ulong i, ref TextElement el; slide.elements) {
-        int textWidth = MeasureText(el.text.ptr, el.fontSize);
-        int textHeight = el.fontSize;
-
-        if (recContains(el.pos, textWidth, textHeight, mousePos)) {
-          currentElementIndex = cast(int) i;
+      foreach (ulong i, ref Element el; slide.elements) {
+        if (recContains(el.pos, el.size, mousePos)) {
+          slide.updateSelection(cast(int) i);
           isDragging = true;
           offset = vec2sub(mousePos, el.pos);
           break;
@@ -88,8 +133,8 @@ void main() {
       }
     }
 
-    if (IsMouseButtonDown(MOUSE_LEFT_BUTTON) && isDragging && currentElementIndex != -1) {
-      slide.elements[currentElementIndex].pos = vec2sub(mousePos, offset);
+    if (IsMouseButtonDown(MOUSE_LEFT_BUTTON) && isDragging) {
+      slide.getSelectedElement().pos = vec2sub(mousePos, offset);
     }
 
     if (IsMouseButtonReleased(MOUSE_LEFT_BUTTON)) {
@@ -97,21 +142,26 @@ void main() {
     }
 
     if (IsKeyPressed(KEY_ENTER)) {
-      slide.elements ~= TextElement("New Text".dup, 32, Vector2(screenWidth / 2,
-          screenHeight / 2), false);
-      currentElementIndex = cast(int) slide.elements.length - 1;
+      slide.elements ~= new TextElement(Vector2(screenWidth / 2, screenHeight / 2),
+          false, "New Text".dup, 32);
+      slide.updateSelection(cast(int) slide.elements.length - 1);
     }
 
     if (IsKeyPressed(KEY_TAB) && slide.elements.length > 0) {
-      currentElementIndex = cast(int)((currentElementIndex + 1) % slide.elements
-          .length);
+      slide.updateSelection(cast(int)((slide.selectedElementIndex + 1) % slide
+          .elements.length));
     }
 
-    if (currentElementIndex != -1) {
-      if (IsKeyPressed(KEY_EQUAL))
-        slide.elements[currentElementIndex].fontSize += 2;
-      if (IsKeyPressed(KEY_MINUS) && slide.elements[currentElementIndex].fontSize > 10)
-        slide.elements[currentElementIndex].fontSize -= 2;
+    if (IsKeyPressed(KEY_EQUAL) && slide.isSelected()) {
+      if (auto te = cast(TextElement*) slide.getSelectedElement()) {
+        te.fontSize += 2;
+      }
+    }
+
+    if (IsKeyPressed(KEY_MINUS) && slide.isSelected()) {
+      if (auto te = cast(TextElement*) slide.getSelectedElement()) {
+        te.fontSize -= 2;
+      }
     }
 
     if (IsKeyPressed(KEY_S)) {
@@ -128,38 +178,44 @@ void main() {
 
     if (Button(Rectangle(cast(int) screenDimen.x - sidebarWidth + 10, 40, 200, 30),
         "New Text")) {
-      slide.elements ~= TextElement("New Text".dup, 32,
-          Vector2(cast(int) screenDimen.x / 2, screenHeight / 2), false);
-      currentElementIndex = cast(int) slide.elements.length - 1;
+      slide.elements ~= new TextElement(Vector2(screenWidth / 2, screenHeight / 2),
+          false, "New Text".dup, 32);
+      slide.updateSelection(cast(int) slide.elements.length - 1);
     }
 
     if (Button(Rectangle(cast(int) screenDimen.x - sidebarWidth + 10, 80, 200, 30),
         "Switch Text")) {
-      if (slide.elements.length > 0)
-        currentElementIndex = cast(int)((currentElementIndex + 1) % slide
-            .elements.length);
+      if (slide.elements.length > 0) {
+        slide.updateSelection(cast(int)((slide.selectedElementIndex + 1) % slide
+            .elements.length));
+      }
     }
+
     if (Button(Rectangle(cast(int) screenDimen.x - sidebarWidth + 10, 120, 200, 30),
         "Increase Font")) {
-      if (currentElementIndex != -1)
-        slide.elements[currentElementIndex].fontSize += 2;
+      if (slide.isSelected()) {
+        if (auto te = cast(TextElement*) slide.getSelectedElement()) {
+          te.fontSize += 2;
+        }
+      }
     }
+
     if (Button(Rectangle(cast(int) screenDimen.x - sidebarWidth + 10, 160, 200, 30),
         "Decrease Font")) {
-      if (currentElementIndex != -1 && slide.elements[currentElementIndex]
-          .fontSize > 10)
-        slide.elements[currentElementIndex].fontSize -= 2;
+      if (slide.isSelected()) {
+        if (auto te = cast(TextElement*) slide.getSelectedElement()) {
+          te.fontSize -= 2;
+        }
+      }
     }
+
     if (Button(Rectangle(cast(int) screenDimen.x - sidebarWidth + 10, 200, 200, 30),
         "Save Slide")) {
       saveSlideImage();
     }
 
-    foreach (TextElement el; slide.elements) {
-      Color color = (currentElementIndex != -1 && slide
-          .elements[currentElementIndex].text == el.text) ? BLUE : BLACK;
-      DrawText((el.text ~ '\0').ptr, cast(int) el.pos.x, cast(int) el.pos.y, el
-          .fontSize, color);
+    foreach (Element el; slide.elements) {
+      el.draw();
     }
 
     EndDrawing();
