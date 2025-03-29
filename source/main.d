@@ -1,75 +1,10 @@
 import raylib;
 import raylib_defs;
+import elements;
 import std.stdio;
 import std.array;
 import std.conv;
 import std.string;
-
-abstract class Element {
-  Vector2 pos;
-  bool selected = false;
-  bool draggable = false;
-
-  this(Vector2 pos, bool selected) {
-    this.pos = pos;
-    this.selected = selected;
-  }
-
-  void draw() const;
-  Vector2 size() const;
-  void onClick() const;
-  void onHover() const;
-}
-
-class TextElement : Element {
-  char[] text;
-  int fontSize;
-
-  this(Vector2 pos, bool selected, char[] text, int fontSize) {
-    super(pos, selected);
-    this.text = text;
-    this.fontSize = fontSize;
-    this.draggable = true;
-  }
-
-  override void draw() const {
-    Color color = (this.selected) ? BLUE : BLACK;
-    DrawText((this.text ~ '\0').ptr, cast(int) this.pos.x,
-        cast(int) this.pos.y, this.fontSize, color);
-  }
-
-  override Vector2 size() const {
-    return Vector2(MeasureText(this.text.ptr, this.fontSize), this.fontSize);
-  }
-
-  override void onClick() const {
-  }
-
-  override void onHover() const {
-  }
-}
-
-class ButtonElement : TextElement {
-  Color colorFg = BLACK;
-  Color colorBg = LIGHTGRAY;
-  Color colorBgOnHover = DARKGRAY;
-  void function() actionOnClick;
-
-  this(Vector2 pos, char[] text, int fontSize, void function() actionOnClick) {
-    super(pos, false, text, fontSize);
-    this.actionOnClick = actionOnClick;
-  }
-
-  override void onClick() const {
-    this.actionOnClick();
-  }
-
-  override void onHover() const {
-    DrawRectangleV(this.pos, this.size, this.colorBgOnHover);
-    DrawText(text.ptr, cast(int)(this.pos.x + 10), cast(int)(this.pos.y + 10), 20,
-        colorFg);
-  }
-}
 
 struct Slide {
   Element[] elements;
@@ -99,8 +34,7 @@ Vector2 offset;
 const float sidebarWidthFactor = 0.2;
 
 // Defaults
-const int screenWidth = 1200;
-const int screenHeight = 800;
+Vector2 screenDimen = Vector2(1200, 800);
 const int minFontSize = 10;
 
 bool recContains(Vector2 recPos, Vector2 recSize, Vector2 pos) {
@@ -112,6 +46,10 @@ Vector2 vec2sub(Vector2 vec1, Vector2 vec2) {
   return Vector2(vec1.x - vec2.x, vec1.y - vec2.y);
 }
 
+bool vec2eq(Vector2 vec1, Vector2 vec2) {
+  return vec1.x == vec2.x && vec1.y == vec2.y;
+}
+
 bool Button(Rectangle bounds, string text) {
   Vector2 mousePos = GetMousePosition();
   bool hovered = CheckCollisionPointRec(mousePos, bounds);
@@ -120,59 +58,87 @@ bool Button(Rectangle bounds, string text) {
   return hovered && IsMouseButtonPressed(MOUSE_LEFT_BUTTON);
 }
 
+void newTextElement() {
+  Slide* slide = &slides[currentSlideIndex];
+  slide.elements ~= new TextElement(Vector2(screenDimen.x / 2, screenDimen.y / 2),
+      false, "New Text".dup, 32);
+  slide.updateSelection(cast(int) slide.elements.length - 1);
+}
+
+void toggleSelection() {
+  Slide* slide = &slides[currentSlideIndex];
+  if (slide.elements.length > 0) {
+    slide.updateSelection(cast(int)((slide.selectedElementIndex + 1) % slide
+        .elements.length));
+  }
+}
+
+void increaseFontSize() {
+  Slide* slide = &slides[currentSlideIndex];
+  if (slide.isSelected()) {
+    if (auto te = cast(TextElement*) slide.getSelectedElement()) {
+      te.fontSize += 2;
+    }
+  }
+}
+
+void decreaseFontSize() {
+  Slide* slide = &slides[currentSlideIndex];
+  if (slide.isSelected()) {
+    if (auto te = cast(TextElement*) slide.getSelectedElement()) {
+      te.fontSize -= 2;
+    }
+  }
+}
+
 void main() {
   SetConfigFlags(FLAG_WINDOW_RESIZABLE);
-  InitWindow(screenWidth, screenHeight, "Slideshow Maker");
+  InitWindow(cast(int) screenDimen.x, cast(int) screenDimen.y, "Slideshow Maker");
   SetTargetFPS(60);
 
   slides ~= Slide();
-  slides[0].elements ~= new TextElement(Vector2(screenWidth / 2 - 100,
-      screenHeight / 2), false, "Click to edit".dup, 32);
+  slides[0].elements ~= new TextElement(Vector2(screenDimen.x / 2 - 100,
+      screenDimen.y / 2), false, "Click to edit".dup, 32);
 
   Element[] sidebarElements;
-
-  void newTextElement() {
-    Slide* slide = &slides[currentSlideIndex];
-    slide.elements ~= new TextElement(Vector2(screenWidth / 2, screenHeight / 2),
-        false, "New Text".dup, 32);
-    slide.updateSelection(cast(int) slide.elements.length - 1);
-  }
-
-  void toggleSelection() {
-    Slide* slide = &slides[currentSlideIndex];
-    if (slide.elements.length > 0) {
-      slide.updateSelection(cast(int)((slide.selectedElementIndex + 1) % slide
-          .elements.length));
-    }
-  }
-
-  void increaseFontSize() {
-    Slide* slide = &slides[currentSlideIndex];
-    if (slide.isSelected()) {
-      if (auto te = cast(TextElement*) slide.getSelectedElement()) {
-        te.fontSize += 2;
-      }
-    }
-  }
-
-  void decreaseFontSize() {
-    Slide* slide = &slides[currentSlideIndex];
-    if (slide.isSelected()) {
-      if (auto te = cast(TextElement*) slide.getSelectedElement()) {
-        te.fontSize -= 2;
-      }
-    }
-  }
-
-  // sidebarElements ~= new ButtonElement(Vector2(screenDimen.x - sidebarWidth + 10,
-  //     40), Vector2(200, 30), "New Text", &newTextElement);
+  bool sidebarElementsInitialized = false;
+  sidebarElements ~= new ButtonElement(Vector2(0, 0), 0,
+      "New Text Element".dup, 20, &newTextElement);
+  sidebarElements ~= new ButtonElement(Vector2(0, 0), 0,
+      "Toggle Selection".dup, 20, &toggleSelection);
+  sidebarElements ~= new ButtonElement(Vector2(0, 0), 0,
+      "Increase Fontsize".dup, 20, &increaseFontSize);
+  sidebarElements ~= new ButtonElement(Vector2(0, 0), 0,
+      "Decrease Fontsize".dup, 20, &decreaseFontSize);
+  sidebarElements ~= new ButtonElement(Vector2(0, 0), 0,
+      "Save Slide to .png".dup, 20, &saveSlideImage);
 
   while (!WindowShouldClose()) {
     Slide* slide = &slides[currentSlideIndex];
 
-    Vector2 screenDimen = Vector2(GetScreenWidth(), GetScreenHeight());
+    Vector2 newScreenDimen = Vector2(GetScreenWidth(), GetScreenHeight());
+    bool sidebarDimenChange = !vec2eq(screenDimen, newScreenDimen);
+    screenDimen = newScreenDimen;
     Vector2 sidebarDimen = Vector2(screenDimen.x * sidebarWidthFactor, screenDimen
         .y);
+    Vector2 sidebarPos = Vector2(screenDimen.x - sidebarDimen.x, 0);
+
+    // Reposition sidebar elements
+    if (sidebarDimenChange || !sidebarElementsInitialized) {
+      float elementVerticalPositionSpacing = 40;
+      foreach (ulong i, ref Element el; sidebarElements) {
+        sidebarElements[i].onReposition(Vector2(sidebarPos.x, i * elementVerticalPositionSpacing));
+        sidebarElements[i].onResize(sidebarDimen);
+      }
+      sidebarElementsInitialized = true;
+    }
+
+    // Resize sidebar elements upon screenDimen change
+    if (sidebarDimenChange) {
+      foreach (ref Element el; sidebarElements) {
+        el.onResize(sidebarDimen);
+      }
+    }
 
     // Selected text element text updation
     int key = GetCharPressed();
@@ -211,7 +177,7 @@ void main() {
     }
 
     // onHover and onClick
-    foreach (ulong i, ref Element el; slide.elements) {
+    foreach (ulong i, ref Element el; sidebarElements) {
       if (recContains(el.pos, el.size, mousePos)) {
         bool hover = !IsMouseButtonPressed(MOUSE_LEFT_BUTTON);
         if (hover) {
@@ -242,35 +208,9 @@ void main() {
     ClearBackground(RAYWHITE);
 
     DrawRectangleV(Vector2(screenDimen.x - sidebarDimen.x, 0), sidebarDimen, LIGHTGRAY);
-    int sidebarWidth = cast(int) sidebarDimen.x;
-    DrawText("Editing Options", cast(int) screenDimen.x - sidebarWidth + 10, 10, 20,
-        BLACK);
-
-    if (Button(Rectangle(cast(int) screenDimen.x - sidebarWidth + 10, 40, 200,
-        30), "New Text Element")) {
-      newTextElement();
+    foreach (Element el; sidebarElements) {
+      el.draw();
     }
-
-    if (Button(Rectangle(cast(int) screenDimen.x - sidebarWidth + 10, 80, 200, 30),
-        "Switch Text")) {
-      toggleSelection();
-    }
-
-    if (Button(Rectangle(cast(int) screenDimen.x - sidebarWidth + 10, 120, 200,
-        30), "Increase Font Size")) {
-      increaseFontSize();
-    }
-
-    if (Button(Rectangle(cast(int) screenDimen.x - sidebarWidth + 10, 160, 200,
-        30), "Decrease Font Size")) {
-      decreaseFontSize();
-    }
-
-    if (Button(Rectangle(cast(int) screenDimen.x - sidebarWidth + 10, 200, 200, 30),
-        "Save Slide")) {
-      saveSlideImage();
-    }
-
     foreach (Element el; slide.elements) {
       el.draw();
     }

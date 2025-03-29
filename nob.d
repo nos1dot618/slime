@@ -58,7 +58,7 @@ int main(string[] args) {
   if (!exists("main") || needsRebuilding("main", "source/main.d")) {
     flag = executeInst([
       "dmd", "source/main.d", "source/raylib_defs.d",
-      "raylib-5.5_linux_amd64/include/raylib.c",
+      "source/elements.d", "raylib-5.5_linux_amd64/include/raylib.c",
       "-L=-Lraylib-5.5_linux_amd64/lib", "-L=-l:libraylib.a"
     ]);
   }
