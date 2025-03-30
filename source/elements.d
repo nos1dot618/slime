@@ -75,7 +75,7 @@ class ButtonElement : TextElement {
   Color colorFg = BLACK;
   Color colorBg = LIGHTGRAY;
   Color colorFgOnHover = WHITE;
-  Color colorBgOnHover = DARKGRAY;
+  Color colorBgOnHover = DARKGREEN;
   float horizontalPadding = 10;
   float verticalPadding = 10;
   void function() actionOnClick;

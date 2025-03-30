@@ -12,35 +12,49 @@ import std.stdio;
 import std.process;
 import std.file;
 import std.format;
-import std.datetime : SysTime;
+import std.path;
+import std.array : array;
+import std.algorithm.iteration : map, filter;
 import core.stdc.stdlib : exit;
 
 bool executeInst(scope const(char[])[] args) {
-  writeln("[X] ", args);
+  writeln("[exec]  ", args);
   return wait(spawnProcess(args)) == 0;
 }
 
+string[] lsInst(string dirpath, bool join = false) {
+  assert(exists(dirpath) && isDir(dirpath));
+  writeln("[ls]    ", dirpath);
+  return dirEntries(dirpath, SpanMode.shallow).map!((return a) => (join)
+      ? buildPath(dirpath, baseName(a.name)) : baseName(a.name)).array;
+}
+
 void renameInst(string from, string to) {
-  writeln(format("[R] %s -> %s", from, to));
+  writeln(format("[mv]    %s -> %s", from, to));
   rename(from, to);
 }
 
 void removeInst(string path) {
-  writeln(format("[D] %s", path));
+  writeln(format("[rm]    %s", path));
   remove(path);
 }
 
-bool needsRebuilding(string outPath, string inPath) {
-  SysTime ignore;
-  SysTime outModificationTime, inModificationTime;
-  getTimes(outPath, ignore, outModificationTime);
-  getTimes(inPath, ignore, inModificationTime);
-  return outModificationTime < inModificationTime;
+bool needsRebuilding(string outPath, string[] inPaths) {
+  import std.datetime : SysTime;
+
+  SysTime outModificationTime = timeLastModified(outPath);
+  foreach (string inPath; inPaths) {
+    SysTime inModificationTime = timeLastModified(inPath);
+    if (outModificationTime < inModificationTime) {
+      return true;
+    }
+  }
+  return false;
 }
 
 void goRebuildYourself(string[] args, string sourcePath = __FILE__) {
   string binaryPath = args[0];
-  if (!needsRebuilding(binaryPath, sourcePath)) {
+  if (!needsRebuilding(binaryPath, [sourcePath])) {
     return;
   }
   string oldBinaryPath = format("%s.old", binaryPath);
@@ -55,13 +69,15 @@ void goRebuildYourself(string[] args, string sourcePath = __FILE__) {
 int main(string[] args) {
   goRebuildYourself(args);
   bool flag = true;
-  if (!exists("main") || needsRebuilding("main", "source/main.d")) {
+
+  if (!exists("main") || needsRebuilding("main", lsInst("source", true))) {
     flag = executeInst([
-      "dmd", "source/main.d", "source/raylib_defs.d",
-      "source/elements.d", "raylib-5.5_linux_amd64/include/raylib.c",
+      "dmd", "-I=./source/", "-i", "./source/main.d",
+      "raylib-5.5_linux_amd64/include/raylib.c", "-O",
       "-L=-Lraylib-5.5_linux_amd64/lib", "-L=-l:libraylib.a"
     ]);
   }
+
   if (flag && exists("main")) {
     executeInst(["./main"]);
   }
