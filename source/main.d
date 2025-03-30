@@ -1,31 +1,11 @@
 import raylib;
 import raylib_defs;
-import elements;
+import element;
+import slide;
 import std.stdio;
 import std.array;
 import std.conv;
 import std.string;
-
-struct Slide {
-  Element[] elements;
-  int selectedElementIndex = -1;
-
-  void updateSelection(int newElementIndex) {
-    if (this.isSelected()) {
-      this.elements[this.selectedElementIndex].selected = false;
-    }
-    this.elements[newElementIndex].selected = true;
-    this.selectedElementIndex = newElementIndex;
-  }
-
-  Element* getSelectedElement() {
-    return &this.elements[this.selectedElementIndex];
-  }
-
-  bool isSelected() const {
-    return this.selectedElementIndex != -1;
-  }
-}
 
 Slide[] slides;
 int currentSlideIndex = 0;
@@ -91,6 +71,17 @@ void decreaseFontSize() {
   }
 }
 
+void saveSlideToPng() {
+  TakeScreenshot(toStringz(format("slide%d.png", currentSlideIndex)));
+}
+
+void saveSlideToJson() {
+  import std.json;
+
+  const JSONValue jj = slides[currentSlideIndex].serialize();
+  toFile(toJSON(jj, true), format("slide%d.json", currentSlideIndex));
+}
+
 void main() {
   SetConfigFlags(FLAG_WINDOW_RESIZABLE);
   InitWindow(cast(int) screenDimen.x, cast(int) screenDimen.y, "Slideshow Maker");
@@ -111,7 +102,9 @@ void main() {
   sidebarElements ~= new ButtonElement(Vector2(0, 0), 0,
       "Decrease Fontsize".dup, 20, &decreaseFontSize);
   sidebarElements ~= new ButtonElement(Vector2(0, 0), 0,
-      "Save Slide to .png".dup, 20, &saveSlideImage);
+      "Save Slide to .png".dup, 20, &saveSlideToPng);
+  sidebarElements ~= new ButtonElement(Vector2(0, 0), 0,
+      "Save Slide to .json".dup, 20, &saveSlideToJson);
 
   while (!WindowShouldClose()) {
     Slide* slide = &slides[currentSlideIndex];
@@ -201,7 +194,7 @@ void main() {
       decreaseFontSize();
     }
     if (IsKeyPressed(KEY_S)) {
-      saveSlideImage();
+      saveSlideToPng();
     }
 
     BeginDrawing();
@@ -219,10 +212,4 @@ void main() {
   }
 
   CloseWindow();
-}
-
-void saveSlideImage() {
-  string filename = "slide_" ~ to!string(currentSlideIndex) ~ ".png";
-  TakeScreenshot(toStringz(filename));
-  writeln("Saved: ", filename);
 }

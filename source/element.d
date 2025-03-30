@@ -1,7 +1,9 @@
-module elements;
+module element;
 
 import raylib;
 import raylib_defs;
+import std.json;
+import std.format;
 
 abstract class Element {
   Vector2 pos;
@@ -42,6 +44,11 @@ abstract class Element {
   void reset() {
     this.hovered = false;
   }
+
+  JSONValue serialize() const {
+    return parseJSON(format(`{"type": "%s", "pos": [%d, %d]}`, typeid(this),
+        cast(int) this.pos.x, cast(int) this.pos.y));
+  }
 }
 
 class TextElement : Element {
@@ -68,6 +75,13 @@ class TextElement : Element {
     float width = (this.maxWidth != -1 && this.resizable) ? this.maxWidth
       : MeasureText(this.text.ptr, this.fontSize);
     return Vector2(width, this.fontSize);
+  }
+
+  override JSONValue serialize() const {
+    return parseJSON(
+        format(`{"type": "%s", "pos": [%d, %d], "text": "%s", "font-size": %d}`,
+        typeid(this), cast(int) this.pos.x, cast(int) this.pos.y, this.text, this
+        .fontSize));
   }
 }
 
