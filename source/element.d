@@ -2,6 +2,7 @@ module element;
 
 import raylib;
 import raylib_defs;
+import colors;
 import std.json;
 import std.format;
 
@@ -11,15 +12,27 @@ abstract class Element {
   bool draggable = false;
   bool resizable = false;
   bool repositionable = false;
+  bool selectable = false;
   bool hovered = false;
   float maxWidth = -1;
+  float borderWidth = 5;
+  float borderPadding = 10;
+  Color colorBorder = ELEMENT_SELECTED;
 
   this(Vector2 pos, bool selected) {
     this.pos = pos;
     this.selected = selected;
   }
 
-  void draw();
+  void draw() {
+    this.elementDraw();
+    if (this.selectable && this.selected) {
+      this.onSelection();
+    }
+    this.reset();
+  }
+
+  void elementDraw() const;
   Vector2 size() const;
 
   void onClick() const {
@@ -49,6 +62,12 @@ abstract class Element {
     return parseJSON(format(`{"type": "%s", "pos": [%d, %d]}`, typeid(this),
         cast(int) this.pos.x, cast(int) this.pos.y));
   }
+
+  void onSelection() const {
+    DrawRectangleLinesEx(Rectangle(this.pos.x - this.borderPadding,
+        this.pos.y - this.borderPadding, this.size.x + 2 * this.borderPadding,
+        this.size.y + 2 * this.borderPadding), this.borderWidth, this.colorBorder);
+  }
 }
 
 class TextElement : Element {
@@ -60,15 +79,14 @@ class TextElement : Element {
     this.text = text;
     this.fontSize = fontSize;
     this.draggable = true;
-    this.resizable = false;
     this.repositionable = true;
+    this.selectable = true;
   }
 
-  override void draw() {
-    Color color = (this.selected) ? BLUE : BLACK;
+  override void elementDraw() const {
+    Color color = (this.selected) ? ELEMENT_SELECTED : BLACK;
     DrawText((this.text ~ '\0').ptr, cast(int) this.pos.x,
         cast(int) this.pos.y, this.fontSize, color);
-    this.reset();
   }
 
   override Vector2 size() const {
@@ -86,18 +104,19 @@ class TextElement : Element {
 }
 
 class ButtonElement : TextElement {
-  Color colorFg = BLACK;
-  Color colorBg = LIGHTGRAY;
-  Color colorFgOnHover = WHITE;
-  Color colorBgOnHover = DARKGREEN;
-  float horizontalPadding = 10;
+  Color colorFg = WHITE;
+  Color colorBg = BUTTON_BG;
+  Color colorBorder = BUTTON_BG;
+  Color colorFgOnHover = PRIMARY_ACCENT;
+  Color colorBgOnHover = BUTTON_BG;
+  Color colorBorderOnHover = PRIMARY_ACCENT;
+  float horizontalPadding = 15;
   float verticalPadding = 10;
   void function() actionOnClick;
 
   this(Vector2 pos, float maxWidth, char[] text, int fontSize, void function() actionOnClick) {
     super(pos, false, text, fontSize);
     this.actionOnClick = actionOnClick;
-    this.draggable = false;
     this.resizable = true;
     this.maxWidth = maxWidth;
   }
@@ -111,12 +130,14 @@ class ButtonElement : TextElement {
     this.actionOnClick();
   }
 
-  override void draw() {
+  override void elementDraw() const {
     DrawRectangleV(this.pos, this.size(), (this.hovered) ? this.colorBgOnHover : this
         .colorBg);
     DrawText(text.ptr, cast(int)(this.pos.x + this.horizontalPadding),
         cast(int)(this.pos.y + this.verticalPadding), this.fontSize,
         (this.hovered) ? this.colorFgOnHover : this.colorFg);
-    this.reset();
+    DrawRectangleLinesEx(Rectangle(this.pos.x, this.pos.y, this.size.x,
+        this.size.y), this.borderWidth, (this.hovered) ? this.colorBorderOnHover : this
+        .colorBorder);
   }
 }

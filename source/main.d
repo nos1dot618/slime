@@ -2,6 +2,7 @@ import raylib;
 import raylib_defs;
 import element;
 import slide;
+import colors;
 import std.stdio;
 import std.array;
 import std.conv;
@@ -200,7 +201,7 @@ void main() {
     BeginDrawing();
     ClearBackground(RAYWHITE);
 
-    DrawRectangleV(Vector2(screenDimen.x - sidebarDimen.x, 0), sidebarDimen, LIGHTGRAY);
+    DrawRectangleV(Vector2(screenDimen.x - sidebarDimen.x, 0), sidebarDimen, SIDEBAR);
     foreach (Element el; sidebarElements) {
       el.draw();
     }
